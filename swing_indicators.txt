@@ -1,0 +1,385 @@
+//@version=6
+indicator("Vivek's All Strategies", overlay=true)
+
+// Let's fffffing gooo
+plot_v40 = input.bool(true, title = "Enable V40 Strategy")
+plot_rangebound = input.bool(true, title = "Range Bound V40 | V40Next | V200")
+plot_envelope = input.bool(true , title = "Enable Envelope")
+plot_52weekhighlow = input.bool(true, title = "Enable 52 week high & low")
+plot_labels = input.bool(true, "Enable labels ")
+plot_stochastic = input.bool(false, "Enable Stochastic ")
+plot_rsi = input.bool(false , "Plot RSI ")
+plot_supertrend = input.bool(false, "Plot SuperTrend ")
+
+var float globalLastHigh = na
+var float globalLastLow = na
+var int globalBarCounter = 0
+var bool globalInitialized = false
+
+plotdmas200 = input.bool(true, title = "Plot 200 DMA ")
+plotdmas50  = input.bool(true, title = "Plot 50 DMA ")
+plotdmas20  = input.bool(true, title = "Plot 20 DMA ")
+
+// ====================================================
+// Triple moving average starts
+dma200 = ta.sma(close, 200)
+dma200_backup = dma200
+dma50  = ta.sma(close, 50)
+dma50_backup = dma50
+dma20  = ta.sma(close, 20)
+dma20_backup = dma20
+
+dma200_valid = not na(dma200)
+dma50_valid = not na(dma50)
+dma20_valid = not na(dma20)
+
+// Envelope starts
+// Plot envelope of 20% , PSU -> 20% lower than 200 DMA
+// To prevent from fake V40 , plot envelope of 14% and buy when V40 + stock is at lower side of envelope
+enveloperangePerc = input.float(14.0 , "Envelope Range (%) ", step=0.1)
+enveloperangeDecimal = enveloperangePerc / 100
+envelopeColor     = input.color(color.new(color.blue, 85), "Envelope Fill Color ")
+envelopeBase      = input.string("200 DMA", title="Envelope Base ", options=["20 DMA", "50 DMA", "200 DMA"])
+
+envelopeMid = float(na)
+envelopeMid := switch envelopeBase
+    "50 DMA"  => dma50
+    "20 DMA" => dma20
+    => dma200
+
+envelopeMid_backup = envelopeMid
+envelopeMid_valid = not na(envelopeMid)
+
+envelopeUpper = envelopeMid * (1 + enveloperangePerc / 100)
+envelopeUpper_backup = envelopeUpper
+envelopeLower = envelopeMid * (1 - enveloperangePerc / 100)
+envelopeLower_backup = envelopeLower
+envelopeWidth = envelopeUpper - envelopeLower
+envelopeMidpoint = (envelopeUpper + envelopeLower) / 2
+
+// p1 = plot(plot_envelope ? envelopeUpper : na, "Envelope Upper", color=color.blue)
+p1 = plot(plot_envelope ? envelopeUpper : na,color=color.blue, display = display.pane)
+p2 = plot(plot_envelope ? envelopeLower : na, "Envelope Lower", color=color.blue)
+fill(p1, p2, color= plot_envelope ? envelopeColor : color.new(color.white, 100))
+envelopeActive = plot_envelope and envelopeMid_valid
+
+should_plot_dma200 = plot_v40 and plotdmas200
+plot(should_plot_dma200 ? dma200 : na, "200 DMA", color.black, 2)
+should_plot_dma50 = plot_v40 and plotdmas50
+plot(should_plot_dma50 ? dma50 : na, "50 DMA", color.red, 2)
+should_plot_dma20 = plot_v40 and plotdmas20
+plot(should_plot_dma20 ? dma20 : na, "20 DMA", color.green, 2)
+
+minimumBarsRequired = 200
+sufficientHistoricalData = bar_index > minimumBarsRequired
+dma200_above_dma50 = dma200 > dma50
+dma50_above_dma20 = dma50 > dma20
+bullish_dma_alignment = dma200_above_dma50 and dma50_above_dma20
+price_below_dma20 = close < dma20
+buyCondition  = sufficientHistoricalData and bullish_dma_alignment and price_below_dma20
+price_above_dma20 = close > dma20
+dma20_above_dma50 = dma20 > dma50
+dma50_above_dma200 = dma50 > dma200
+bearish_dma_alignment = dma20_above_dma50 and dma50_above_dma200
+sellCondition = sufficientHistoricalData and price_above_dma20 and bearish_dma_alignment
+
+signalBackgroundColor = buyCondition ? color.new(color.green, 90) : sellCondition ? color.new(color.red, 90) : na
+finalBackgroundColor = plot_v40 ? signalBackgroundColor : na
+bgcolor(finalBackgroundColor)
+buySignalActive = plot_v40 and buyCondition
+sellSignalActive = plot_v40 and sellCondition
+
+// Range Bound starts
+// You can customize lookbar bars for your indicator to be more/lesser agressive 
+// vivek tells to make upside as 20% but you can customize to any number here
+
+// Inputs
+targetPercent = input.float(20.0, title="Target Percentage Increase (%) Range Bound ", minval=1.0) / 100.0
+targetPercentDecimal = targetPercent
+lookbackBars = input.int(20, title="Lookback Bars for Calculation Range Bound", minval=20)
+lookbackPeriod = lookbackBars
+showlablesforrangebound = input.bool(true, "Show Lables for Range Bound")
+
+
+// Variables
+var bool inGreenStreak = false 
+var float streakLow = na 
+var float streakHigh = na 
+var bool streakActiveBackup = false
+var int streakDuration = 0
+var float streakStartPrice = na
+
+var float rangeLow = na 
+var float rangeHigh = na 
+var float rangeWidth = na
+var float rangeMidpoint = na
+var bool rangeActive = false
+var bool wasConditionMet = false  // Track if condition was already met
+var float previousRangeLow = na    // Track previous range values
+var float previousRangeHigh = na
+
+// Candle analysis
+isGreen = close > open
+isGreenCandle = isGreen
+isRedCandle = not isGreen
+candleBody = math.abs(close - open)
+candleRange = high - low
+
+// New streak detection
+isNewStreakStart = isGreen and not inGreenStreak
+
+if isNewStreakStart
+    inGreenStreak := true
+    streakLow := low
+    streakHigh := high
+    streakDuration := 1
+    streakStartPrice := open
+    wasConditionMet := false  // Reset when new streak starts
+
+// Streak continuation
+isStreakContinuation = isGreen and inGreenStreak
+
+if isStreakContinuation
+    streakLow := math.min(streakLow, low)
+    streakHigh := math.max(streakHigh, high)
+    streakDuration := streakDuration + 1
+
+// Streak ending
+isStreakEnding = not isGreen and inGreenStreak
+
+if isStreakEnding
+    inGreenStreak := false
+    streakLow := na
+    streakHigh := na
+    streakDuration := 0
+    streakStartPrice := na
+
+// Calculate percentage
+currentRangePercent = (streakHigh - streakLow) / streakLow
+currentRangePercentBackup = currentRangePercent
+inActiveStreak = inGreenStreak
+percentageTargetMet = currentRangePercent >= targetPercent
+conditionMet = inActiveStreak and percentageTargetMet
+conditionMetBackup = conditionMet
+signalValid = conditionMet and not na(streakLow) and not na(streakHigh)
+
+// Detect NEW condition being met (not previously met in this streak)
+isNewCondition = conditionMet and not wasConditionMet
+
+// Detect if range values changed (streak continued after condition met)
+rangeValuesChanged = conditionMet and wasConditionMet and 
+                     (streakLow != previousRangeLow or streakHigh != previousRangeHigh)
+
+// Set range values and update tracking
+if conditionMet
+    previousRangeLow := rangeLow      // Store old values before updating
+    previousRangeHigh := rangeHigh
+    
+    rangeLow := streakLow
+    rangeHigh := streakHigh
+    rangeWidth := streakHigh - streakLow
+    rangeMidpoint := (streakHigh + streakLow) / 2
+    rangeActive := true
+    wasConditionMet := true
+
+// Plot range lines
+shouldPlotRangeLow = plot_rangebound and not na(rangeLow)
+plotValueRangeLow = shouldPlotRangeLow ? rangeLow : na
+plot(plotValueRangeLow, color=color.new(color.orange, 0), style=plot.style_stepline, linewidth=2)
+
+shouldPlotRangeHigh = plot_rangebound and not na(rangeHigh)
+plotValueRangeHigh = shouldPlotRangeHigh ? rangeHigh : na
+plot(plotValueRangeHigh, color=color.new(color.orange, 0), style=plot.style_stepline, linewidth=2)
+
+shouldCreateLabel = (isNewCondition or rangeValuesChanged) and showlablesforrangebound and plot_rangebound
+
+if shouldCreateLabel
+    percentText = str.tostring(currentRangePercent * 100, "#.##") + "%"
+    // Label at range high
+    label.new(x=bar_index, y=rangeHigh, text= percentText, color=color.new(color.orange, 20), textcolor=color.rgb(0, 0, 0), style=label.style_label_down,size=size.small)
+    
+// RangeBoundBackgroundColor = conditionMet ? color.new(#ffff00, 85) : na
+// RangeBoundFinalBackground = plot_rangebound ? RangeBoundBackgroundColor : na
+// bgcolor(RangeBoundFinalBackground)
+// v40SignalActive = plot_rangebound and conditionMet
+
+barslookback = 252 // one year has close to 252 trading sessions
+yearlyLookbackPeriod = barslookback
+lookbackValid = barslookback > 0
+
+high52 = ta.highest(high, barslookback)
+high52_backup = high52
+high52_valid = not na(high52)
+distanceFromHigh52 = high52 - close
+percentFromHigh52 = (high52 - close) / high52 * 100
+
+low52 = ta.lowest(low , barslookback)
+low52_backup = low52
+low52_valid = not na(low52)
+distanceFromLow52 = close - low52
+percentFromLow52 = (close - low52) / low52 * 100
+
+shouldPlotHigh52 = plot_52weekhighlow and high52_valid
+plotValueHigh52 = shouldPlotHigh52 ? high52 : na
+plot(plotValueHigh52, title="52-Week High", color=color.red, linewidth=2)
+shouldPlotLow52 = plot_52weekhighlow and low52_valid
+plotValueLow52 = shouldPlotLow52 ? low52 : na
+plot(plotValueLow52,  title="52-Week Low",  color=color.red, linewidth=2)
+
+range52Week = high52 - low52
+midpoint52Week = (high52 + low52) / 2
+positionIn52WeekRange = (close - low52) / range52Week * 100
+
+// 3 times in 3 years starts
+// PSU/Govt Company -> at least 30% down from ATH 
+// Good Private Company -> at least 20% down from ATH
+totalBars = bar_index +1
+countableBars = math.min(totalBars , 5000)
+alltimehighestprice = ta.highest(high, countableBars)
+onethirdalltimehigh = alltimehighestprice * 0.33
+//make a 15% range for onethirdalltimehigh
+plus_fifteen_onethirdalltimehigh = onethirdalltimehigh * 1.15
+bool is_label_for_fifteen_percent_needed = true
+half_from_all_time_high = alltimehighestprice * 0.5
+bool is_label_for_half_from_all_time_high_needed = true
+currentstockprice = close 
+
+var table status_table = table.new(position = position.top_right, columns = 1, rows = 1)
+// Check if current price is at or below 1/3 of ATH
+if currentstockprice <= onethirdalltimehigh and plot_labels
+    is_label_for_fifteen_percent_needed := false
+    threetimestext = "3 Times in 3 Years ??\n Current: " + str.tostring(currentstockprice, format.mintick) + " | 1/3 ATH: " + str.tostring(onethirdalltimehigh, format.mintick) + " | ATH: "+ str.tostring(alltimehighestprice, format.mintick)
+    table.cell(status_table, 0, 0, threetimestext, text_color=color.black, bgcolor=color.rgb(255, 255, 255, 100), text_size=size.auto)
+else if currentstockprice <= plus_fifteen_onethirdalltimehigh and is_label_for_fifteen_percent_needed and plot_labels
+    is_label_for_half_from_all_time_high_needed := false
+    threetimestext = "Close to 3 Times in 3 Years ??\n Current: " + str.tostring(currentstockprice, format.mintick) + " | 1/3 ATH: " + str.tostring(onethirdalltimehigh, format.mintick)+ " | ATH: "+ str.tostring(alltimehighestprice, format.mintick)
+    table.cell(status_table, 0, 0, threetimestext, text_color=color.black, bgcolor=color.rgb(255, 255, 255, 100), text_size=size.auto)
+else if currentstockprice <= half_from_all_time_high and is_label_for_half_from_all_time_high_needed and plot_labels
+    threetimestext = "50% down from ATH\n Current: " + str.tostring(currentstockprice, format.mintick) + " | 1/2 ATH: " + str.tostring(half_from_all_time_high, format.mintick)+ " | ATH: "+ str.tostring(alltimehighestprice, format.mintick)
+    table.cell(status_table, 0, 0, threetimestext, text_color=color.black, bgcolor=color.rgb(255, 255, 255, 100), text_size=size.auto)
+else
+    table.clear(status_table, 0, 0)
+
+// ==========================================================================
+// start of Stochastic 
+// Buy when background is orange, this input is what was shown in video and sell at 5% upside within a month
+// Please note that in video that had a smaller horizontal chart in the botton of the screen, which is automated to form a orange background automatically
+// https://www.youtube.com/watch?v=XcTeLXYBwnM
+periodK = int(4)
+smoothK = int(3)
+periodD = int(3)
+k = ta.sma(ta.stoch(close, high, low, periodK), smoothK)
+d = ta.sma(k, periodD)
+// plot(k, title="%K", color=#2962FF)
+// plot(d, title="%D", color=#FF6D00)
+// h0 = hline(80, "Upper Band", color=#787B86)
+// hline(50, "Middle Band", color=color.new(#787B86, 50))
+// h1 = hline(20, "Lower Band", color=#787B86)
+// fill(h0, h1, color=color.rgb(33, 150, 243, 90), title="Background")
+bgcolor((k<= 20 and d <= 20 and plot_stochastic)?color.rgb(245, 154, 18, 52) : na)
+// ================================================================================
+
+
+// =================================================================
+// RSI Strategy 
+// Good for Range Bound Stocks
+// This is a strategy made as indicator
+// so in strategy there will be one buy for every sell, but in indicator it's not like that.
+// Buy on greens arrow and sell at red arrows 
+// Defaults length 14 Oversold 30 overBought 80
+length = input(14, "Length rsi ")
+overSold = input(30, "Oversold rsi ")
+overBought = input(80, "Overbought rsi ")
+buy_sell_one_one = input.bool(true, "RSI Gives one sell & one buy")
+
+vrsi = ta.rsi(close, length)
+co = ta.crossover(vrsi, overSold)
+cu = ta.crossunder(vrsi, overBought)
+
+// Track position to match strategy behavior
+var int position = 0  // 0 = flat, 1 = long, -1 = short
+
+// Determine signals based on toggle
+bool buySignal = false
+bool sellSignal = false
+
+if buy_sell_one_one
+    // Strategy mode: alternate between buy and sell
+    if co and position != 1
+        position := 1
+        buySignal := true
+    if cu and position != -1
+        position := -1
+        sellSignal := true
+else
+    // Show every signal mode
+    buySignal := co
+    sellSignal := cu
+
+// Plot shapes
+plotshape(not na(vrsi) and buySignal and plot_rsi, style=shape.triangleup, 
+          location=location.belowbar, color=color.green, size=size.small, title="Long")
+plotshape(not na(vrsi) and sellSignal and plot_rsi, style=shape.triangledown, 
+          location=location.abovebar, color=color.red, size=size.small, title="Short")
+
+
+// =============================
+// horizontal lines 
+// Sometimes you have to check the past date stock price 
+// Checkbox to enable/disable
+enable_line = input.bool(false, "Show Line", tooltip="Enable to show closing price line")
+
+// Calendar picker
+selected_date = input.time(timestamp("2024-01-01 00:00"), "Select Date", 
+                          tooltip="Pick a date to see the closing price")
+
+// Store the close price of the selected date
+var float target_close = na
+
+// Only process if enabled
+if enable_line
+    bar_date = timestamp(year(time), month(time), dayofmonth(time), 0, 0, 0)
+    selected_date_only = timestamp(year(selected_date), month(selected_date), 
+                                   dayofmonth(selected_date), 0, 0, 0)
+    
+    if bar_date == selected_date_only
+        target_close := close
+
+// Plot orange horizontal line (only if enabled)
+plot(enable_line ? target_close : na, 
+     color=color.orange, linewidth=3, 
+     title="Close on Selected Date", trackprice=true)
+
+
+
+// ======================================
+// supertrend starts
+// Defaults atrPeriod 200 factor 7.0
+// only for good companies buy when green and sell while red, I've flipped green and red from original indicator
+// This is a short selling strategy so you need to do ulta
+// https://youtu.be/dAH1mcmRUwM   
+
+
+// plot_supertrend = input.bool(false, "Plot Supertrend")
+
+atrPeriod = input.int(200,    "ATR Length", minval = 1)
+factor =    input.float(7.0, "Factor",     minval = 0.01, step = 0.01)
+
+[supertrend, direction] = ta.supertrend(factor, atrPeriod)
+
+supertrend := barstate.isfirst ? na : supertrend
+
+// Only plot if plot_supertrend is enabled
+upTrend =    plot(plot_supertrend and direction < 0 ? supertrend : na, 
+                  "Up Trend", color = color.green, style = plot.style_linebr)
+downTrend =  plot(plot_supertrend and direction > 0 ? supertrend : na, 
+                  "Down Trend", color = color.red, style = plot.style_linebr)
+bodyMiddle = plot(plot_supertrend ? (barstate.isfirst ? na : (open + close) / 2) : na, 
+                  "Body Middle", display = display.none)
+
+// Only fill if plot_supertrend is enabled
+fill(bodyMiddle, upTrend,   title = "Uptrend background",   
+     color = plot_supertrend ? color.new(color.green, 90) : na, fillgaps = false)
+fill(bodyMiddle, downTrend, title = "Downtrend background", 
+     color = plot_supertrend ? color.new(color.red, 90) : na, fillgaps = false)
+
