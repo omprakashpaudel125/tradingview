@@ -1,24 +1,28 @@
 //@version=6
-indicator("Vivek's All Strategies", overlay=true)
+indicator("Swing Trade indicators ", overlay=true)
 
-// Let's fffffing gooo
-plot_v40 = input.bool(true, title = "Enable V40 Strategy")
-plot_rangebound = input.bool(true, title = "Range Bound V40 | V40Next | V200")
-plot_envelope = input.bool(true , title = "Enable Envelope")
-plot_52weekhighlow = input.bool(true, title = "Enable 52 week high & low")
-plot_labels = input.bool(true, "Enable labels ")
-plot_stochastic = input.bool(false, "Enable Stochastic ")
-plot_rsi = input.bool(false , "Plot RSI ")
-plot_supertrend = input.bool(false, "Plot SuperTrend ")
+// ====================================================
+// SWING INDICATORS SECTION
+// ====================================================
+
+plot_v40 = input.bool(true, title = "Enable V40 Strategy", group = "V40")
+plot_rangebound = input.bool(true, title = "Range Bound V40 | V40Next | V200", group = "Range Bound")
+plot_envelope = input.bool(true , title = "Enable Envelope",  group = "Range Bound")
+plot_52weekhighlow = input.bool(true, title = "Enable 52 week high & low", group = "Range Bound")
+plot_labels = input.bool(true, "Enable labels ", group = " 3 times in 3 years ")
+plot_stochastic = input.bool(false, "Enable Stochastic ", group = "Stochastic")
+plot_rsi = input.bool(false , "Plot RSI ", group = "RSI")
+plot_supertrend = input.bool(false, "Plot SuperTrend ", group = "SuperTrend")
+plot_volumeupsurge = input.bool(true ,"Plot Volume moves", group = "Volume Moves" )
 
 var float globalLastHigh = na
 var float globalLastLow = na
 var int globalBarCounter = 0
 var bool globalInitialized = false
 
-plotdmas200 = input.bool(true, title = "Plot 200 DMA ")
-plotdmas50  = input.bool(true, title = "Plot 50 DMA ")
-plotdmas20  = input.bool(true, title = "Plot 20 DMA ")
+plotdmas200 = input.bool(true, title = "Plot 200 DMA ", group = "V40")
+plotdmas50  = input.bool(true, title = "Plot 50 DMA ",  group = "V40")
+plotdmas20  = input.bool(true, title = "Plot 20 DMA ", group = "V40")
 
 // ====================================================
 // Triple moving average starts
@@ -34,12 +38,10 @@ dma50_valid = not na(dma50)
 dma20_valid = not na(dma20)
 
 // Envelope starts
-// Plot envelope of 20% , PSU -> 20% lower than 200 DMA
-// To prevent from fake V40 , plot envelope of 14% and buy when V40 + stock is at lower side of envelope
-enveloperangePerc = input.float(14.0 , "Envelope Range (%) ", step=0.1)
+enveloperangePerc = input.float(14.0 , "Envelope Range (%) ", step=0.1, group = "Range Bound")
 enveloperangeDecimal = enveloperangePerc / 100
-envelopeColor     = input.color(color.new(color.blue, 85), "Envelope Fill Color ")
-envelopeBase      = input.string("200 DMA", title="Envelope Base ", options=["20 DMA", "50 DMA", "200 DMA"])
+envelopeColor     = input.color(color.new(color.blue, 85), "Envelope Fill Color ", group = "Range Bound")
+envelopeBase      = input.string("200 DMA", title="Envelope Base ", options=["20 DMA", "50 DMA", "200 DMA"], group = "Range Bound")
 
 envelopeMid = float(na)
 envelopeMid := switch envelopeBase
@@ -57,17 +59,16 @@ envelopeLower_backup = envelopeLower
 envelopeWidth = envelopeUpper - envelopeLower
 envelopeMidpoint = (envelopeUpper + envelopeLower) / 2
 
-// p1 = plot(plot_envelope ? envelopeUpper : na, "Envelope Upper", color=color.blue)
 p1 = plot(plot_envelope ? envelopeUpper : na,color=color.blue, display = display.pane)
 p2 = plot(plot_envelope ? envelopeLower : na, "Envelope Lower", color=color.blue)
 fill(p1, p2, color= plot_envelope ? envelopeColor : color.new(color.white, 100))
 envelopeActive = plot_envelope and envelopeMid_valid
 
-should_plot_dma200 = plot_v40 and plotdmas200
+should_plot_dma200 = plot_v40 or plotdmas200
 plot(should_plot_dma200 ? dma200 : na, "200 DMA", color.black, 2)
-should_plot_dma50 = plot_v40 and plotdmas50
+should_plot_dma50 = plot_v40 or plotdmas50
 plot(should_plot_dma50 ? dma50 : na, "50 DMA", color.red, 2)
-should_plot_dma20 = plot_v40 and plotdmas20
+should_plot_dma20 = plot_v40 or plotdmas20
 plot(should_plot_dma20 ? dma20 : na, "20 DMA", color.green, 2)
 
 minimumBarsRequired = 200
@@ -90,18 +91,12 @@ buySignalActive = plot_v40 and buyCondition
 sellSignalActive = plot_v40 and sellCondition
 
 // Range Bound starts
-// You can customize lookbar bars for your indicator to be more/lesser agressive 
-// vivek tells to make upside as 20% but you can customize to any number here
-
-// Inputs
-targetPercent = input.float(20.0, title="Target Percentage Increase (%) Range Bound ", minval=1.0) / 100.0
+targetPercent = input.float(20.0, title="Target Percentage Increase (%) Range Bound ", minval=1.0, group = "Range Bound") / 100.0
 targetPercentDecimal = targetPercent
-lookbackBars = input.int(20, title="Lookback Bars for Calculation Range Bound", minval=20)
+lookbackBars = input.int(20, title="Lookback Bars for Calculation Range Bound", minval=20 , group = "Range Bound")
 lookbackPeriod = lookbackBars
-showlablesforrangebound = input.bool(true, "Show Lables for Range Bound")
+showlablesforrangebound = input.bool(true, "Show Lables for Range Bound", group = "Range Bound")
 
-
-// Variables
 var bool inGreenStreak = false 
 var float streakLow = na 
 var float streakHigh = na 
@@ -114,18 +109,16 @@ var float rangeHigh = na
 var float rangeWidth = na
 var float rangeMidpoint = na
 var bool rangeActive = false
-var bool wasConditionMet = false  // Track if condition was already met
-var float previousRangeLow = na    // Track previous range values
+var bool wasConditionMet = false
+var float previousRangeLow = na
 var float previousRangeHigh = na
 
-// Candle analysis
 isGreen = close > open
 isGreenCandle = isGreen
 isRedCandle = not isGreen
 candleBody = math.abs(close - open)
 candleRange = high - low
 
-// New streak detection
 isNewStreakStart = isGreen and not inGreenStreak
 
 if isNewStreakStart
@@ -134,9 +127,8 @@ if isNewStreakStart
     streakHigh := high
     streakDuration := 1
     streakStartPrice := open
-    wasConditionMet := false  // Reset when new streak starts
+    wasConditionMet := false
 
-// Streak continuation
 isStreakContinuation = isGreen and inGreenStreak
 
 if isStreakContinuation
@@ -144,7 +136,6 @@ if isStreakContinuation
     streakHigh := math.max(streakHigh, high)
     streakDuration := streakDuration + 1
 
-// Streak ending
 isStreakEnding = not isGreen and inGreenStreak
 
 if isStreakEnding
@@ -154,7 +145,6 @@ if isStreakEnding
     streakDuration := 0
     streakStartPrice := na
 
-// Calculate percentage
 currentRangePercent = (streakHigh - streakLow) / streakLow
 currentRangePercentBackup = currentRangePercent
 inActiveStreak = inGreenStreak
@@ -163,16 +153,12 @@ conditionMet = inActiveStreak and percentageTargetMet
 conditionMetBackup = conditionMet
 signalValid = conditionMet and not na(streakLow) and not na(streakHigh)
 
-// Detect NEW condition being met (not previously met in this streak)
 isNewCondition = conditionMet and not wasConditionMet
-
-// Detect if range values changed (streak continued after condition met)
 rangeValuesChanged = conditionMet and wasConditionMet and 
                      (streakLow != previousRangeLow or streakHigh != previousRangeHigh)
 
-// Set range values and update tracking
 if conditionMet
-    previousRangeLow := rangeLow      // Store old values before updating
+    previousRangeLow := rangeLow
     previousRangeHigh := rangeHigh
     
     rangeLow := streakLow
@@ -182,7 +168,6 @@ if conditionMet
     rangeActive := true
     wasConditionMet := true
 
-// Plot range lines
 shouldPlotRangeLow = plot_rangebound and not na(rangeLow)
 plotValueRangeLow = shouldPlotRangeLow ? rangeLow : na
 plot(plotValueRangeLow, color=color.new(color.orange, 0), style=plot.style_stepline, linewidth=2)
@@ -195,15 +180,9 @@ shouldCreateLabel = (isNewCondition or rangeValuesChanged) and showlablesforrang
 
 if shouldCreateLabel
     percentText = str.tostring(currentRangePercent * 100, "#.##") + "%"
-    // Label at range high
     label.new(x=bar_index, y=rangeHigh, text= percentText, color=color.new(color.orange, 20), textcolor=color.rgb(0, 0, 0), style=label.style_label_down,size=size.small)
     
-// RangeBoundBackgroundColor = conditionMet ? color.new(#ffff00, 85) : na
-// RangeBoundFinalBackground = plot_rangebound ? RangeBoundBackgroundColor : na
-// bgcolor(RangeBoundFinalBackground)
-// v40SignalActive = plot_rangebound and conditionMet
-
-barslookback = 252 // one year has close to 252 trading sessions
+barslookback = 252
 yearlyLookbackPeriod = barslookback
 lookbackValid = barslookback > 0
 
@@ -230,14 +209,11 @@ range52Week = high52 - low52
 midpoint52Week = (high52 + low52) / 2
 positionIn52WeekRange = (close - low52) / range52Week * 100
 
-// 3 times in 3 years starts
-// PSU/Govt Company -> at least 30% down from ATH 
-// Good Private Company -> at least 20% down from ATH
+// 3 times in 3 years
 totalBars = bar_index +1
 countableBars = math.min(totalBars , 5000)
 alltimehighestprice = ta.highest(high, countableBars)
 onethirdalltimehigh = alltimehighestprice * 0.33
-//make a 15% range for onethirdalltimehigh
 plus_fifteen_onethirdalltimehigh = onethirdalltimehigh * 1.15
 bool is_label_for_fifteen_percent_needed = true
 half_from_all_time_high = alltimehighestprice * 0.5
@@ -245,7 +221,7 @@ bool is_label_for_half_from_all_time_high_needed = true
 currentstockprice = close 
 
 var table status_table = table.new(position = position.top_right, columns = 1, rows = 1)
-// Check if current price is at or below 1/3 of ATH
+
 if currentstockprice <= onethirdalltimehigh and plot_labels
     is_label_for_fifteen_percent_needed := false
     threetimestext = "3 Times in 3 Years ??\n Current: " + str.tostring(currentstockprice, format.mintick) + " | 1/3 ATH: " + str.tostring(onethirdalltimehigh, format.mintick) + " | ATH: "+ str.tostring(alltimehighestprice, format.mintick)
@@ -260,51 +236,30 @@ else if currentstockprice <= half_from_all_time_high and is_label_for_half_from_
 else
     table.clear(status_table, 0, 0)
 
-// ==========================================================================
-// start of Stochastic 
-// Buy when background is orange, this input is what was shown in video and sell at 5% upside within a month
-// Please note that in video that had a smaller horizontal chart in the botton of the screen, which is automated to form a orange background automatically
-// https://www.youtube.com/watch?v=XcTeLXYBwnM
-periodK = int(4)
-smoothK = int(3)
-periodD = int(3)
+// Stochastic
+periodK = input.int(4, title = "periodK " , group = "Stochastic")
+smoothK = input.int(3, title = "smoothK", group = "Stochastic")
+periodD = input.int(3, title = "PeriodD", group = "Stochastic")
 k = ta.sma(ta.stoch(close, high, low, periodK), smoothK)
 d = ta.sma(k, periodD)
-// plot(k, title="%K", color=#2962FF)
-// plot(d, title="%D", color=#FF6D00)
-// h0 = hline(80, "Upper Band", color=#787B86)
-// hline(50, "Middle Band", color=color.new(#787B86, 50))
-// h1 = hline(20, "Lower Band", color=#787B86)
-// fill(h0, h1, color=color.rgb(33, 150, 243, 90), title="Background")
 bgcolor((k<= 20 and d <= 20 and plot_stochastic)?color.rgb(245, 154, 18, 52) : na)
-// ================================================================================
 
-
-// =================================================================
-// RSI Strategy 
-// Good for Range Bound Stocks
-// This is a strategy made as indicator
-// so in strategy there will be one buy for every sell, but in indicator it's not like that.
-// Buy on greens arrow and sell at red arrows 
-// Defaults length 14 Oversold 30 overBought 80
-length = input(14, "Length rsi ")
-overSold = input(30, "Oversold rsi ")
-overBought = input(80, "Overbought rsi ")
-buy_sell_one_one = input.bool(true, "RSI Gives one sell & one buy")
+// RSI Strategy
+length = input(14, "Length rsi ", group = "RSI")
+overSold = input(30, "Oversold rsi ", group = "RSI")
+overBought = input(80, "Overbought rsi ", group = "RSI")
+buy_sell_one_one = input.bool(true, "RSI Gives one sell & one buy", group = "RSI")
 
 vrsi = ta.rsi(close, length)
 co = ta.crossover(vrsi, overSold)
 cu = ta.crossunder(vrsi, overBought)
 
-// Track position to match strategy behavior
-var int position = 0  // 0 = flat, 1 = long, -1 = short
+var int position = 0
 
-// Determine signals based on toggle
 bool buySignal = false
 bool sellSignal = false
 
 if buy_sell_one_one
-    // Strategy mode: alternate between buy and sell
     if co and position != 1
         position := 1
         buySignal := true
@@ -312,31 +267,21 @@ if buy_sell_one_one
         position := -1
         sellSignal := true
 else
-    // Show every signal mode
     buySignal := co
     sellSignal := cu
 
-// Plot shapes
 plotshape(not na(vrsi) and buySignal and plot_rsi, style=shape.triangleup, 
           location=location.belowbar, color=color.green, size=size.small, title="Long")
 plotshape(not na(vrsi) and sellSignal and plot_rsi, style=shape.triangledown, 
           location=location.abovebar, color=color.red, size=size.small, title="Short")
 
-
-// =============================
-// horizontal lines 
-// Sometimes you have to check the past date stock price 
-// Checkbox to enable/disable
+// Horizontal lines
 enable_line = input.bool(false, "Show Line", tooltip="Enable to show closing price line")
-
-// Calendar picker
 selected_date = input.time(timestamp("2024-01-01 00:00"), "Select Date", 
                           tooltip="Pick a date to see the closing price")
 
-// Store the close price of the selected date
 var float target_close = na
 
-// Only process if enabled
 if enable_line
     bar_date = timestamp(year(time), month(time), dayofmonth(time), 0, 0, 0)
     selected_date_only = timestamp(year(selected_date), month(selected_date), 
@@ -345,31 +290,17 @@ if enable_line
     if bar_date == selected_date_only
         target_close := close
 
-// Plot orange horizontal line (only if enabled)
 plot(enable_line ? target_close : na, 
      color=color.orange, linewidth=3, 
      title="Close on Selected Date", trackprice=true)
 
-
-
-// ======================================
-// supertrend starts
-// Defaults atrPeriod 200 factor 7.0
-// only for good companies buy when green and sell while red, I've flipped green and red from original indicator
-// This is a short selling strategy so you need to do ulta
-// https://youtu.be/dAH1mcmRUwM   
-
-
-// plot_supertrend = input.bool(false, "Plot Supertrend")
-
-atrPeriod = input.int(200,    "ATR Length", minval = 1)
-factor =    input.float(7.0, "Factor",     minval = 0.01, step = 0.01)
+// SuperTrend
+atrPeriod = input.int(200,    "ATR Length", minval = 1, group = "SuperTrend")
+factor =    input.float(7.0, "Factor",     minval = 0.01, step = 0.01, group = "SuperTrend")
 
 [supertrend, direction] = ta.supertrend(factor, atrPeriod)
-
 supertrend := barstate.isfirst ? na : supertrend
 
-// Only plot if plot_supertrend is enabled
 upTrend =    plot(plot_supertrend and direction < 0 ? supertrend : na, 
                   "Up Trend", color = color.green, style = plot.style_linebr)
 downTrend =  plot(plot_supertrend and direction > 0 ? supertrend : na, 
@@ -377,9 +308,356 @@ downTrend =  plot(plot_supertrend and direction > 0 ? supertrend : na,
 bodyMiddle = plot(plot_supertrend ? (barstate.isfirst ? na : (open + close) / 2) : na, 
                   "Body Middle", display = display.none)
 
-// Only fill if plot_supertrend is enabled
 fill(bodyMiddle, upTrend,   title = "Uptrend background",   
      color = plot_supertrend ? color.new(color.green, 90) : na, fillgaps = false)
 fill(bodyMiddle, downTrend, title = "Downtrend background", 
      color = plot_supertrend ? color.new(color.red, 90) : na, fillgaps = false)
 
+
+// ====================================================
+// QUARTERLY EARNINGS TABLE SECTION
+// ====================================================
+// Toggle for earnings table
+plot_earnings = input.bool(true, title="Show Earnings Table", group="Earnings Table")
+
+// Table Options
+string GRP_EARN1 = "════════ Earnings Modes ═════════"
+toggleDarkColors = input(title="Dark Mode", defval=false, group = GRP_EARN1, tooltip = 'Select this if you use a dark color theme')
+toggleMiniMode = input(title="Mini Mode", defval=false, group = GRP_EARN1, tooltip = 'Select this to get the Mini mode where the values are replaced by traffic lights for a quick visual')
+datasize = input.int(12, 'Long Mode ?', minval = 4, inline='line 3', group=GRP_EARN1, tooltip = 'Input the number of previous quarters to be displayed in the table') +5
+
+string GRP_EARN2 = "════════ Earnings Table Options ═════════"
+string tablesize = input.string("small",  "Size",      inline = "21", group = GRP_EARN2, options = ["tiny", "small", "normal", "large", "huge", "auto"])
+string tableposY = input.string("bottom", "↕",         inline = "21", group = GRP_EARN2, options = ["top", "middle", "bottom"])
+string tableposX = input.string("right",   "↔",         inline = "21", group = GRP_EARN2, options = ["left", "center", "right"])
+
+string GRP_EARN3 = "════════ Earnings Inputs ═════════"
+per = input.string('FQ', 'Period', options=['FQ', 'FY'], inline='line 3', group=GRP_EARN3, tooltip = 'Option to change the data from Quarterly (FQ) to Yearly (FY)')
+
+FrameCol = toggleDarkColors ? color.new(#999999, 50) : color.rgb(241, 241, 241)
+BorderCol = toggleDarkColors ? color.new(#999999, 50) : color.rgb(241, 241, 241)
+
+TextColor = toggleDarkColors ? color.new(color.white, 0): color.new(color.black, 0)
+BGColor = toggleDarkColors ? color.new(color.white, 100): color.new(color.black, 100)
+HeadColor = toggleDarkColors ? color.new(color.white, 100): color.new(color.black, 100)
+BodyColor = toggleDarkColors ? color.new(color.white, 100): color.new(color.black, 100)
+UpColor = color.new(color.green, 0)
+DownColor = color.new(color.red, 0)
+UnchangedColor = toggleDarkColors ? color.new(color.yellow, 0) : color.new(color.orange, 30)
+
+float pe_ratio=0
+
+// Creating ID for Financials
+financial01 = 'EPS'
+financial02 = 'Sales'
+financial03 = 'Profits'
+financial04 = 'ROE'
+
+
+financial01id = 'EARNINGS_PER_SHARE_DILUTED'
+financial02id = 'TOTAL_REVENUE'
+financial03id = 'NET_INCOME'
+financial04id = 'RETURN_ON_EQUITY'
+
+// Creating functions to fetch financial data from Tradingview
+getFinFQ(_id, _per) => 
+    _financials = request.financial(syminfo.tickerid, _id, _per, barmerge.gaps_on, ignore_invalid_symbol = true)
+    if _id == financial02id or _id == financial03id
+        _financials := math.round(_financials / 10.0, 2)
+    _financials
+
+f_array(arrayId, val) => 
+    array.unshift(arrayId, val)
+    array.pop(arrayId)
+
+finID1 = financial01 
+finID2 = financial02
+finID3 = financial03
+finID4 = financial04
+
+get_finx(finID) =>
+    finx = switch finID
+        financial02 => financial02id
+        financial01 => financial01id
+        financial03 => financial03id
+        financial04 => financial04id
+    finx
+
+// Reference if data is true
+rev = request.financial(syminfo.tickerid,'TOTAL_REVENUE',per,barmerge.gaps_on, ignore_invalid_symbol=true)
+
+// Calculating
+finx1 = get_finx(finID1)
+finx2 = get_finx(finID2)
+finx3 = get_finx(finID3)
+finx4 = get_finx(finID4)
+finData1 = getFinFQ(finx1, per)
+finData2 = getFinFQ(finx2, per)
+finData3 = getFinFQ(finx3, per)
+finData4 = getFinFQ(finx4, per)
+
+var date = array.new_int(datasize)
+var arrayFinData1 = array.new_float(datasize)
+var arrayFinData2 = array.new_float(datasize)
+var arrayFinData3 = array.new_float(datasize)
+var arrayFinData4 = array.new_float(datasize)
+
+if not na(rev)
+    f_array(date, time)
+    f_array(arrayFinData1, finData1)
+    f_array(arrayFinData2, finData2)
+    f_array(arrayFinData3, finData3)
+    f_array(arrayFinData4, finData4)
+
+ft(_table, _column, _row, _value) => 
+    table.cell(table_id = _table, column = _column, row = _row, text = _value, bgcolor = HeadColor, text_color = TextColor, text_size = tablesize)
+
+ftdate(_table, _column, _row, _value, _quarter_color) => 
+    _new_value = str.contains(_value, "70") ? "" : _value
+    table.cell(table_id = _table, column = _column, row = _row, text = _new_value, bgcolor = _quarter_color, text_color = TextColor, text_size = tablesize, text_halign = text.align_left)
+
+fcell(finID, _table, _column, _row, _value, _i, _quarter_color) =>  
+    divider = 0
+    divider := 
+         finID == 'EPS' ? 1 : finID == 'ROE' ? 1 : finID == 'Profits' ? 1000000 : 1000000
+    suffix = 
+         finID == 'EPS' ? '' : finID == financial02 or finID == 'Profits' ? '' : finID == 'ROE' ? '%' : ' M'
+    strFormat = 
+         finID == 'EPS' ? '#.#' : finID == financial02 or finID == 'Profits' ? '#,###.#' : finID == 'ROE' ? '#.##' : '#,##0' 
+    val = array.get(_value, _i)/ divider
+    table.cell(table_id = _table, column = _column, row = _row, text = na(val) ? "" : str.tostring(val, strFormat) +suffix, text_color = TextColor, text_size = tablesize, bgcolor = _quarter_color)
+
+fyoy(_table, _column, _row, _value, _i, _cmpr, _quarter_color) =>  
+    sym = ""  
+    dif = 0.0 
+    if na(_value)
+        na
+    else
+        val1 = array.get(_value, _i)
+        val2 = array.get(_value, _i+_cmpr)
+        val1 := val1 == 0 ? 1 : val1
+        val2 := math.round(val2, 1) == 0 or math.round(val2, 1) == -0 ? 0.1 : val2
+        dif := math.round(((val1-val2) / math.abs(val2)) * 100)
+        sym := na(dif) ? "" : dif > 0 ? '+'+str.tostring(dif)+'%' : str.tostring(dif)+'%'
+    
+    table.cell(table_id = _table, column = _column, row = _row, text = na(dif) ? "●" : toggleMiniMode ? "●" : sym, text_halign = text.align_right, text_color = na(dif) ? FrameCol : dif >0 ? UpColor : dif <0 ? DownColor : dif ==0 ? UnchangedColor : FrameCol, text_size = tablesize, bgcolor = _quarter_color)
+
+// Free Float
+free_float = nz(request.financial(syminfo.tickerid, 'FLOAT_SHARES_OUTSTANDING', 'FY'))
+ff = na(ta.vwap) ? free_float / 10000000 : free_float * ta.vwap / 10000000
+validated_ff = na(ff) or nz(ff) == 0 ? '' : str.tostring(math.round(ff)) + ' Cr'
+
+// Marketcap
+outstanding = request.financial(syminfo.tickerid, "TOTAL_SHARES_OUTSTANDING", "FQ")
+mc = outstanding*close / 10000000
+validated_mc = na(mc) or nz(mc) == 0 ? '' : str.tostring(math.round(mc,0)) + ' Cr'
+
+// PE Ratio
+var arrayPE = array.new_float(datasize)
+
+if not na(rev)
+    f_array(arrayPE, pe_ratio)
+
+// Quarter color mapping (for FQ mode)
+get_quarter_color(month_str) =>
+    // Extract month from "MMM-yy" format
+    q_color = color.gray
+    if str.contains(month_str, "Jan") or str.contains(month_str, "Feb") or str.contains(month_str, "Mar")
+        // Q4 (Jan-Mar)
+        q_color := color.new(#FF8F8F, 40)
+    else if str.contains(month_str, "Apr") or str.contains(month_str, "May") or str.contains(month_str, "Jun")
+        // Q1 (Apr-Jun)
+        q_color := color.new(#FFF1CB, 40)
+    else if str.contains(month_str, "Jul") or str.contains(month_str, "Aug") or str.contains(month_str, "Sep")
+        //  Q2 (Jul-Sep)
+        q_color := color.new(#C2E2FA, 40)
+    else if str.contains(month_str, "Oct") or str.contains(month_str, "Nov") or str.contains(month_str, "Dec")
+         //  Q3 (Oct-Dec)
+        q_color := color.new(#B7A3E3, 40)
+    q_color
+
+// 52 Week High/Low for earnings table
+downFrom52wHigh = ((high52 - close) / high52) * 100
+upFrom52wLow = ((close - low52) / low52) * 100
+
+// Creating the table with final outputs
+var table t = table.new(tableposY + "_" + tableposX, columns = 11, rows = datasize + 2, bgcolor = BGColor, frame_color = FrameCol, frame_width = 1, border_color = BorderCol, border_width = 1)
+industry = request.security(syminfo.tickerid, "D", syminfo.industry, ignore_invalid_symbol = true)
+sector = request.security(syminfo.tickerid, "D", syminfo.sector, ignore_invalid_symbol = true)
+
+if plot_earnings and barstate.islast and not toggleMiniMode
+    ft(t, 1, 0, finID1)
+    ft(t, 2, 0, per == 'FY' ? 'YoY' : '%Chg')
+    ft(t, 3, 0, finID2)
+    ft(t, 4, 0, per == 'FY' ? 'YoY' : '%Chg')
+    ft(t, 5, 0, 'P/E')
+    ft(t, 6, 0, '%Chg')
+    ft(t, 7, 0, finID3)
+    ft(t, 8, 0, per == 'FY' ? 'YoY' : '%Chg')
+    ft(t, 9, 0, finID4)
+    ft(t, 10, 0, '')
+    ft(t, 3, datasize - 3, "MCap :")
+    ft(t, 4, datasize - 3, validated_mc)
+    ft(t, 5, datasize - 3, "Industry :")
+    table.cell(t, 6, datasize - 3, text = na(industry) ? "N/A" : industry, text_color = TextColor, text_size = tablesize, bgcolor = BodyColor)
+    table.merge_cells(t, 6, datasize - 3, 9, datasize - 3)
+
+    ft(t, 3, datasize - 2, "Free Float :")
+    ft(t, 4, datasize - 2, validated_ff)
+    ft(t, 5, datasize - 2, "Sector :")
+    table.cell(t, 6, datasize - 2, text = na(sector) ? "N/A" : sector,text_color = TextColor, text_size = tablesize, bgcolor = BodyColor)
+    table.merge_cells(t, 6, datasize - 2, 9, datasize - 2)
+
+if plot_earnings and barstate.islast
+    if not toggleMiniMode
+        sizeF = array.size(arrayFinData1)
+        for i = 0 to datasize - 5
+            // Get date string and quarter color
+            date_str = str.format('{0, date, MMM-yy}', array.get(date, i))
+            quarter_color = per == 'FQ' ? get_quarter_color(date_str) : BodyColor
+
+            // Column #1 Date
+            ftdate(t, 0, i + 1, date_str, quarter_color)
+
+            // Column #2 EPS Data
+            fcell(finID = finID1, _table = t, _column = 1, _row = i + 1, _value = arrayFinData1, _i = i, _quarter_color = quarter_color)
+
+            // Column #3 EPS YoY
+            fyoy(t, 2, i + 1, arrayFinData1, i, per == 'FY' ? 1 : 4, quarter_color)
+
+            // Column #4 Sales Data
+            fcell(finID = finID2, _table = t, _column = 3, _row = i + 1, _value = arrayFinData2, _i = i, _quarter_color = quarter_color)
+
+            // Column #5 Sales YoY
+            fyoy(t, 4, i + 1, arrayFinData2, i, per == 'FY' ? 1 : 4, quarter_color)
+
+            // Column #6 PE Data - corrected logic
+            float pe_val = na
+            if per == 'FY'
+                eps_val = array.get(arrayFinData1, i)
+                if not na(eps_val) and math.abs(eps_val) > 0.0001
+                    pe_val := close / eps_val
+            else
+                // For quarterly data, use TTM (sum of 4 quarters)
+                if i + 3 < sizeF
+                    ttm_eps = 0.0
+                    for j = 0 to 3
+                        q_eps = array.get(arrayFinData1, i + j)
+                        if not na(q_eps)
+                            ttm_eps += q_eps
+                    if math.abs(ttm_eps) > 0.0001
+                        pe_val := close / ttm_eps
+
+            table.cell(t, 5, i + 1, text = na(pe_val) ? "" : str.tostring(pe_val, '#.##'),
+                       text_color = TextColor, text_size = tablesize, bgcolor = quarter_color)
+
+            // Column #7 PE QoQ - corrected logic
+            float pe_curr = na
+            float pe_prev = na
+            if per == 'FY' and i + 1 < sizeF
+                eps_curr = array.get(arrayFinData1, i)
+                eps_prev = array.get(arrayFinData1, i + 1)
+                if not na(eps_curr) and not na(eps_prev) and math.abs(eps_curr) > 0.0001 and math.abs(eps_prev) > 0.0001
+                    pe_curr := close / eps_curr
+                    pe_prev := close / eps_prev
+            else if per == 'FQ' and i + 4 < sizeF
+                ttm_curr = 0.0
+                ttm_prev = 0.0
+                for j = 0 to 3
+                    eps_c = array.get(arrayFinData1, i + j)
+                    eps_p = array.get(arrayFinData1, i + j + 1)
+                    if not na(eps_c)
+                        ttm_curr += eps_c
+                    if not na(eps_p)
+                        ttm_prev += eps_p
+                if math.abs(ttm_curr) > 0.0001 and math.abs(ttm_prev) > 0.0001
+                    pe_curr := close / ttm_curr
+                    pe_prev := close / ttm_prev
+
+            if not na(pe_curr) and not na(pe_prev) and pe_prev != 0
+                pe_change = ((pe_curr - pe_prev) / math.abs(pe_prev)) * 100
+                pe_text = pe_change > 0 ? '+' + str.tostring(math.round(pe_change)) + '%' : str.tostring(math.round(pe_change)) + '%'
+                pe_color = pe_change > 0 ? UpColor : pe_change < 0 ? DownColor : UnchangedColor
+                table.cell(t, 6, i + 1, text = toggleMiniMode ? "●" : pe_text, text_halign = text.align_right,
+                           text_color = pe_color, text_size = tablesize, bgcolor = quarter_color)
+            else
+                table.cell(t, 6, i + 1, text = "●", text_color = FrameCol, text_size = tablesize, bgcolor = quarter_color)
+
+
+            // Column #8 Profits Data
+            fcell(finID = finID3, _table = t, _column = 7, _row = i + 1, _value = arrayFinData3, _i = i, _quarter_color = quarter_color)
+
+            // Column #9 Profits YoY
+            fyoy(t, 8, i + 1, arrayFinData3, i, per == 'FY' ? 1 : 4, quarter_color)
+
+            // Column #10 ROE Data
+            fcell(finID = finID4, _table = t, _column = 9, _row = i + 1, _value = arrayFinData4, _i = i, _quarter_color = quarter_color)
+
+            // Column #11 Empty
+            table.cell(t, 10, i + 1, text = "", text_color = TextColor, text_size = tablesize, bgcolor = quarter_color)
+
+        // Summary rows - 52W High/Low
+        table.cell(t, 0, datasize - 3, "↓ 52W High", bgcolor = DownColor, text_color = color.white, text_size = tablesize)
+        table.cell(t, 1, datasize - 3, not na(downFrom52wHigh) ? str.tostring(downFrom52wHigh, "#.##") + "%" : "N/A",
+                   bgcolor = BodyColor, text_color = DownColor, text_size = tablesize)
+
+        table.cell(t, 0, datasize - 2, "↑ 52W Low", bgcolor = UpColor, text_color = color.white, text_size = tablesize)
+        table.cell(t, 1, datasize - 2, not na(upFrom52wLow) ? str.tostring(upFrom52wLow, "#.##") + "%" : "N/A",
+                   bgcolor = BodyColor, text_color = UpColor, text_size = tablesize)
+
+    // Mini Mode
+    else if toggleMiniMode
+        sizeF = array.size(arrayFinData1)
+        for i = 0 to datasize - 5
+            date_str = str.format('{0, date, MMM-yy}', array.get(date, i))
+            quarter_color = per == 'FQ' ? get_quarter_color(date_str) : BodyColor
+
+            ftdate(t, 0, i + 1, date_str, quarter_color)
+            fyoy(t, 2, i + 1, arrayFinData1, i, per == 'FY' ? 1 : 4, quarter_color)
+            fyoy(t, 4, i + 1, arrayFinData2, i, per == 'FY' ? 1 : 4, quarter_color)
+
+            // PE change dots (same TTM logic as above for consistency)
+            float pe_curr = na
+            float pe_prev = na
+            if per == 'FY' and i + 1 < sizeF
+                eps_curr = array.get(arrayFinData1, i)
+                eps_prev = array.get(arrayFinData1, i + 1)
+                if not na(eps_curr) and not na(eps_prev) and math.abs(eps_curr) > 0.0001 and math.abs(eps_prev) > 0.0001
+                    pe_curr := close / eps_curr
+                    pe_prev := close / eps_prev
+            else if per == 'FQ' and i + 4 < sizeF
+                ttm_curr = 0.0
+                ttm_prev = 0.0
+                for j = 0 to 3
+                    eps_c = array.get(arrayFinData1, i + j)
+                    eps_p = array.get(arrayFinData1, i + j + 1)
+                    if not na(eps_c)
+                        ttm_curr += eps_c
+                    if not na(eps_p)
+                        ttm_prev += eps_p
+                if math.abs(ttm_curr) > 0.0001 and math.abs(ttm_prev) > 0.0001
+                    pe_curr := close / ttm_curr
+                    pe_prev := close / ttm_prev
+
+            if not na(pe_curr) and not na(pe_prev) and pe_prev != 0
+                pe_change = ((pe_curr - pe_prev) / math.abs(pe_prev)) * 100
+                pe_color = pe_change > 0 ? UpColor : pe_change < 0 ? DownColor : UnchangedColor
+                table.cell(t, 6, i + 1, text = "●", text_halign = text.align_right, text_color = pe_color,
+                           text_size = tablesize, bgcolor = quarter_color)
+            else
+                table.cell(t, 6, i + 1, text = "●", text_color = FrameCol, text_size = tablesize, bgcolor = quarter_color)
+
+// ==============================================================================
+
+// Risky swings purple dot + stock above 20dma (green line) buy for 5% 
+percentMove = input.float(5.0 , title = "Enter percent move ", group = "Volume Moves")
+minVolume = input.float(500000 , title = "Enter Volume ", group = "Volume Moves")
+
+// Calculations
+priceChange = (close - close[1]) / close[1] * 100
+volumeCondition = volume >= minVolume
+moveCondition = math.abs(priceChange) >= percentMove
+
+// Plot Purple Dot
+plotshape(moveCondition and volumeCondition and plot_volumeupsurge, location=location.belowbar, color=color.purple, style=shape.circle, size=size.tiny)
+// bgcolor(moveCondition and volumeCondition and plot_volumeupsurge ? color.new(color.purple, 85) : na)
